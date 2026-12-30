@@ -1,114 +1,47 @@
-# OmniTrace – Ultimate Ethical OSINT SaaS
+# OSint — Evidence Desk
 
-[![CI](https://github.com/aixaria0/OSint/actions/workflows/ci.yml/badge.svg)](https://github.com/aixaria0/OSint/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Next.js](https://img.shields.io/badge/Frontend-Next.js%2014-black?logo=next.js)](frontend/)
-[![FastAPI](https://img.shields.io/badge/Backend-FastAPI-009688?logo=fastapi)](backend/)
+**A local workspace for making evidence collections reviewable, scoped and reproducible.**
 
-> Powerful, AI-enhanced Open Source Intelligence platform. Search names, IPs, domains, phones, usernames — aggregate public data from Shodan, VirusTotal, and more with parallel processing, caching, and intelligent AI summaries.
+OSint Evidence Desk helps you organize evidence you already possess, record review judgments, filter a collection, and export a portable evidence bundle with deterministic integrity hashes. It is a defensive review instrument, not a collection or live investigation service.
 
-## Webapp Addresses
+## Use the desk
 
-| Service | Local (Docker Compose) | Description |
-|---|---|---|
-| **Frontend** | http://localhost:3000 | Next.js dashboard |
-| **Backend API** | http://localhost:8000 | FastAPI REST + WebSocket |
-| **API Docs** | http://localhost:8000/docs | Interactive Swagger UI |
-| **Grafana** | http://localhost:3001 | Observability dashboards |
+1. Open index.html in a modern browser. The synthetic example demonstrates the workflow; everything runs locally.
+2. Import your own JSON or CSV file and define the review purpose, collection and boundaries.
+3. Search and filter records, select one, and record your review judgment and notes.
+4. Export all evidence or the visible subset. The result includes the scope, records, per-record SHA-256 digests and a whole-bundle digest.
 
-## Features
+The import limit is 3 MiB and 1,000 records. CSV requires the exact header shown in the interface. JSON accepts an array of records, a scope-and-records object or an exported bundle with a valid manifest. Imported text is rendered as text; source labels are not opened or fetched. Reloading the tab discards its in-memory collection.
 
-| Feature | Details |
-|---|---|
-| 🔍 **Universal search** | Auto-detects IP, domain, email, hash, phone, username |
-| ⚡ **Parallel async** | All integrations fire simultaneously via `asyncio.gather` |
-| 🌐 **Shodan** | Open ports, vulns, hostnames, ISP, geolocation |
-| 🦠 **VirusTotal** | Malware/reputation analysis for IPs, domains, hashes |
-| 📡 **DNS** | A, AAAA, MX, NS, TXT, CNAME via Cloudflare DoH |
-| 📋 **WHOIS** | Registrar, creation date, name servers |
-| 🔓 **HIBP** | Email breach history (HaveIBeenPwned) |
-| 🧠 **AI Summary** | LiteLLM — works with OpenAI, Anthropic, Ollama, etc. |
-| ⚡ **Redis cache** | 1-hour TTL, graceful fallback if Redis unavailable |
-| 🚦 **Rate limiting** | 60 req/min per IP via SlowAPI |
-| 🎨 **Next.js UI** | Dark dashboard with Recharts visualizations |
-| 🐳 **Docker** | One-command `docker compose up --build` |
-| 🚀 **Railway** | Ready-to-deploy `railway.toml` |
-| 🔁 **CI/CD** | GitHub Actions — lint, type-check, build |
+## Evidence contract
 
-## Quick Start
+The documented export format is osint-evidence/v1. Records are sorted by stable ASCII IDs; canonical JSON sorts object keys, preserves array order, uses UTF-8 and omits insignificant whitespace. SHA-256 identifies the scoped record data and each record. It does not establish source authenticity, truth, independence or authorization. Review status belongs to the person performing the review.
 
-```bash
-# 1. Clone and copy env
-git clone https://github.com/aixaria0/OSint
-cd OSint
-cp .env.example .env
-# Edit .env and add your API keys
+The independent Python standard-library verifier checks the exported bundle without loading the browser interface:
 
-# 2. Start everything
-docker compose up --build
-```
+    python tools/verify_bundle.py osint-evidence-all.json
 
-Open **http://localhost:3000** for the dashboard, **http://localhost:8000/docs** for the API.
+## Development and verification
 
-## API Keys
+The application has no network calls, runtime packages or build requirement. Development verification uses Node.js and Python:
 
-| Service | Env Var | Required? | Free tier |
-|---|---|---|---|
-| Shodan | `SHODAN_API_KEY` | Optional | $49/mo (free demo available) |
-| VirusTotal | `VIRUSTOTAL_API_KEY` | Optional | Yes — 4 req/min |
-| HIBP | `HIBP_API_KEY` | Optional | ~$3.50/mo |
-| LiteLLM | `LITELLM_API_KEY` | Optional | Depends on provider |
+    node --test tests/*.test.cjs
+    python -m unittest discover -s tests -v
+    python tools/package_site.py dist
 
-All integrations degrade gracefully — missing keys simply skip that source.
+The packaging step copies only the static application, license and branch-publishing marker, recording deterministic file hashes in dist/manifest.json. Hosted CI additionally runs pinned Ruff, a real offline browser interaction test, and uploads and independently reads back the portable artifact. No deployment is performed by that workflow. The existing GitHub Pages branch-source setup publishes the root of main when an approved change is merged; this repository does not require Pages to run locally.
 
-## API Usage
+## Architecture
 
-```bash
-# Search any query — type is auto-detected
-curl -X POST http://localhost:8000/search \
-  -H "Content-Type: application/json" \
-  -d '{"query": "8.8.8.8"}'
+- index.html and src/style.css: portable interface
+- src/evidence.js: validated import, canonical records, filtering and SHA-256
+- src/app.js: in-memory review workflow and export
+- tools/verify_bundle.py: independent Python manifest verifier
+- tools/package_site.py: deterministic distribution manifest
+- tests/: synthetic, negative and offline controls
 
-# Force a specific type
-curl -X POST http://localhost:8000/search \
-  -H "Content-Type: application/json" \
-  -d '{"query": "example.com", "force_type": "domain"}'
+## Scope of this revision
 
-# Health check
-curl http://localhost:8000/health
-# {"status": "ok"}
+This revision intentionally replaces the earlier live-service architecture. Historical source and commits remain in the repository history; the active product is local evidence review. The release artifact contains no live data collection, provider integration or credential workflow.
 
-# WebSocket (real-time streaming results)
-# Connect to ws://localhost:8000/ws and send:
-# {"query": "8.8.8.8", "query_type": "auto"}
-# Results stream back progressively as each integration completes.
-```
-
-## Project Structure
-
-```
-.
-├── backend/          # FastAPI Python backend
-│   ├── app/
-│   │   ├── integrations/   # Shodan, VirusTotal, DNS, WHOIS, HIBP
-│   │   ├── config.py       # Settings (pydantic-settings)
-│   │   ├── detector.py     # Query type auto-detection
-│   │   ├── cache.py        # Redis async cache
-│   │   ├── ai.py           # LiteLLM AI summary
-│   │   └── router.py       # FastAPI routes
-│   └── main.py
-├── frontend/         # Next.js 14 TypeScript dashboard
-│   ├── app/
-│   └── components/
-├── docker-compose.yml
-├── railway.toml
-└── .github/workflows/ci.yml
-```
-
-## Deploy
-
-See [DEPLOY.md](./DEPLOY.md) for full deployment instructions (Docker, Railway, manual).
-
-## Legal
-
-OmniTrace queries **publicly available data only**. You are responsible for complying with the terms of service of each integrated data source and applicable laws in your jurisdiction. Use responsibly and ethically.
+Created by Aria Fani. Licensed under Apache-2.0; see LICENSE.

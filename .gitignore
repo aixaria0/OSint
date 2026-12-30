@@ -1,10 +1,8 @@
-.env
-*.pyc
 __pycache__/
-.venv/
-.mypy_cache/
+*.py[cod]
 .ruff_cache/
-node_modules/
-.next/
-frontend/out/
-*.log
+dist/
+smoke.html
+dist-check/
+browser-fixture/
+browser-test.html
